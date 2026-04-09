@@ -578,6 +578,52 @@
         .site-section.active {
             animation: fadeUp 0.4s ease forwards;
         }
+
+        /* ── Topic Selection ────────────────────────────── */
+        .topic-selection {
+            margin-bottom: 32px;
+            text-align: center;
+        }
+
+        .topic-label {
+            font-family: 'DM Mono', monospace;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            color: var(--muted);
+            margin-bottom: 12px;
+        }
+
+        .topic-tags {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .topic-tag {
+            font-family: 'DM Mono', monospace;
+            font-size: 11px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            padding: 6px 16px;
+            border: 1px solid var(--rule);
+            background: transparent;
+            color: var(--muted);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .topic-tag:hover {
+            border-color: var(--ink);
+            color: var(--ink);
+        }
+
+        .topic-tag.active {
+            background: var(--ink);
+            color: var(--paper);
+            border-color: var(--ink);
+        }
     </style>
 </head>
 
@@ -597,20 +643,33 @@
 
         <!-- Hero -->
         <section class="hero">
-            <div class="hero-kicker">Independent News Analysis Tool</div>
-            <h1 class="hero-headline">Dissecting the<br>News Ecosystem</h1>
+            <div class="hero-kicker">Multi-Source News Aggregator</div>
+            <h1 class="hero-headline">One View.<br>Every Perspective.</h1>
             <p class="hero-subhead">
-                We scrape five major news websites using BeautifulSoup, extract headlines,
-                metadata and structural signals — then give you the unvarnished pros &amp; cons.
+                Instantly scrape the latest news across five major publications. 
+                Select a topic to filter the global narrative in real-time.
             </p>
+
+            <div class="topic-selection">
+                <div class="topic-label">Select Category —</div>
+                <div class="topic-tags">
+                    <button class="topic-tag active" onclick="setTopic('all', this)">All</button>
+                    <button class="topic-tag" onclick="setTopic('business', this)">Business</button>
+                    <button class="topic-tag" onclick="setTopic('politics', this)">Politics</button>
+                    <button class="topic-tag" onclick="setTopic('war', this)">War</button>
+                    <button class="topic-tag" onclick="setTopic('finance', this)">Finance</button>
+                    <button class="topic-tag" onclick="setTopic('healthcare', this)">Healthcare</button>
+                </div>
+            </div>
+
             <button class="scan-btn" id="scanBtn" onclick="startScan()">
-                ▸ Begin Analysis
+                ▸ Scrape Latest News
             </button>
         </section>
 
         <!-- Progress -->
         <div class="loading-bar" id="loadingBar"></div>
-        <div class="loading-msg" id="loadingMsg">Scraping websites with BeautifulSoup… this takes ~20–40 seconds</div>
+        <div class="loading-msg" id="loadingMsg">Fetching the latest headlines from across the web…</div>
 
         <!-- Results -->
         <section id="results">
@@ -628,8 +687,8 @@
     <!-- Footer -->
     <footer class="page-wrap">
         <div class="footer">
-            <div class="footer-copy">NewsLens — All analysis via BeautifulSoup</div>
-            <div class="footer-bs4">beautifulsoup4 + requests + flask</div>
+            <div class="footer-copy">NewsLens — Fast, Multi-Source Scraping</div>
+            <div class="footer-bs4">Pure BeautifulSoup + Flask</div>
         </div>
     </footer>
 
@@ -640,21 +699,28 @@
 
         let currentSite = 0;
         let allData = [];
+        let selectedTopic = 'all';
+
+        function setTopic(topic, el) {
+            selectedTopic = topic;
+            document.querySelectorAll('.topic-tag').forEach(tag => tag.classList.remove('active'));
+            el.classList.add('active');
+        }
 
         function startScan() {
             const btn = document.getElementById("scanBtn");
             btn.disabled = true;
-            btn.textContent = "Analyzing…";
+            btn.textContent = "Scraping…";
             document.getElementById("loadingBar").classList.add("active");
             document.getElementById("loadingMsg").classList.add("active");
             document.getElementById("results").classList.remove("visible");
 
-            fetch("/api/analyze")
+            fetch(`/api/analyze?topic=${selectedTopic}`)
                 .then(r => r.json())
                 .then(data => {
                     allData = data;
                     renderResults(data);
-                    btn.textContent = "▸ Re-Analyze";
+                    btn.textContent = "▸ Refresh Feed";
                     btn.disabled = false;
                     document.getElementById("loadingBar").classList.remove("active");
                     document.getElementById("loadingMsg").classList.remove("active");
@@ -666,7 +732,7 @@
                     btn.textContent = "▸ Retry";
                     btn.disabled = false;
                     document.getElementById("loadingBar").classList.remove("active");
-                    document.getElementById("loadingMsg").textContent = "Error: " + err.message;
+                    document.getElementById("loadingMsg").innerHTML = `<span style="color:var(--con)">Error: ${err.message}. Make sure the Flask server is running.</span>`;
                 });
         }
 
@@ -719,14 +785,6 @@
             }
 
             const s = site.stats;
-            const score = Math.max(0, Math.min(100, site.pros.length * 12 - site.cons.length * 8 + 40));
-            const scoreColor = score >= 70 ? "var(--pro)" : score >= 45 ? "var(--muted)" : "var(--con)";
-            const verdict = buildVerdict(site);
-
-            const prosHTML = site.pros.map(p => `<div class="pro-item">${p}</div>`).join("");
-            const consHTML = site.cons.map(c => `<div class="con-item">${c}</div>`).join("");
-
-            const statsHTML = buildStats(s);
             const headlinesHTML = buildHeadlines(site.articles);
 
             return `
@@ -734,87 +792,27 @@
           <div class="site-badge" style="background:${site.color}">${site.logo}</div>
           <div class="site-meta">
             <div class="site-name">${site.name}</div>
-            <div class="site-url">${site.url}</div>
-          </div>
-          <div class="site-score-badge">
-            <div class="score-number" style="color:${scoreColor}">${score}</div>
-            <div class="score-label">/ 100 Score</div>
+            <div class="site-url" style="margin-bottom:10px">${site.url}</div>
+            <div class="score-label" style="font-size:10px">${s.article_count} Articles Found in ${selectedTopic.toUpperCase()}</div>
           </div>
         </div>
 
-        <div class="verdict-bar">
-          <div class="verdict-label">Verdict —</div>
-          <div class="verdict-text">${verdict}</div>
-        </div>
-
-        <div class="analysis-grid">
-          <div class="pros-col">
-            <div class="col-header">✦ Strengths (${site.pros.length})</div>
-            ${prosHTML || '<div class="pro-item">No significant strengths found.</div>'}
-          </div>
-          <div class="cons-col">
-            <div class="col-header">◆ Weaknesses (${site.cons.length})</div>
-            ${consHTML || '<div class="con-item">No significant weaknesses found.</div>'}
-          </div>
-          <div class="stats-col">
-            <div class="col-header">◉ Raw Stats</div>
-            ${statsHTML}
-          </div>
-        </div>
-
-        <div class="headlines-section">
-          <div class="headlines-header">◎ Extracted Headlines (${site.articles.length})</div>
-          <div class="headlines-grid">
+        <div class="headlines-section" style="border-top: 3px solid var(--ink); padding-top: 32px; margin-top:0">
+          <div class="headlines-grid" style="grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));">
             ${headlinesHTML}
           </div>
         </div>`;
         }
 
-        function buildStats(s) {
-            const rows = [
-                { label: "Load Time", val: s.load_ms + " ms", cls: s.load_ms < 2000 ? "stat-good" : s.load_ms < 4000 ? "stat-ok" : "stat-bad" },
-                { label: "Articles", val: s.article_count, cls: s.article_count >= 8 ? "stat-good" : "stat-ok" },
-                { label: "Images", val: s.image_count, cls: "stat-ok" },
-                { label: "Videos", val: s.video_count, cls: s.video_count > 0 ? "stat-good" : "stat-ok" },
-                { label: "Ad Load", val: s.ad_label, cls: s.ad_label === "Light" ? "stat-good" : s.ad_label === "Moderate" ? "stat-ok" : "stat-bad" },
-                { label: "Paywall", val: s.paywall ? "Yes" : "No", cls: s.paywall ? "stat-bad" : "stat-good" },
-                { label: "Page Size", val: s.html_kb + " KB", cls: s.html_kb < 300 ? "stat-good" : "stat-ok" },
-                { label: "Text Ratio", val: s.text_ratio + "%", cls: s.text_ratio > 15 ? "stat-good" : "stat-ok" },
-                { label: "Ext. Links", val: s.external_links, cls: "stat-ok" },
-                { label: "RSS Feed", val: s.has_rss ? "Yes" : "No", cls: s.has_rss ? "stat-good" : "stat-ok" },
-            ];
-            return rows.map(r => `
-        <div class="stat-row">
-          <span class="stat-label">${r.label}</span>
-          <span class="stat-value ${r.cls}">${r.val}</span>
-        </div>`).join("");
-        }
-
         function buildHeadlines(articles) {
-            if (!articles.length) return "<p style='color:var(--muted);font-size:13px'>No headlines extracted.</p>";
+            if (!articles.length) return "<p style='color:var(--muted);font-size:13px; padding: 40px 0'>No headlines found in this section.</p>";
             return articles.map((a, i) => `
-        <div class="headline-item">
-          <span class="headline-num">${String(i + 1).padStart(2, "0")}</span>
-          <span class="headline-text">
+        <div class="headline-item" style="padding: 20px 0; border-bottom: 1px dotted var(--rule)">
+          <span class="headline-num" style="font-size:12px">${String(i + 1).padStart(2, "0")}</span>
+          <span class="headline-text" style="font-size:16px; font-weight: 500">
             <a class="headline-link" href="${a.url}" target="_blank" rel="noopener">${a.headline}</a>
           </span>
         </div>`).join("");
-        }
-
-        function buildVerdict(site) {
-            const pros = site.pros.length;
-            const cons = site.cons.length;
-            const s = site.stats;
-
-            if (s.paywall && s.ad_label === "Heavy")
-                return `${site.name} combines heavy monetization with limited free access — reader experience suffers.`;
-            if (pros > cons + 2)
-                return `${site.name} performs well across most metrics — a strong, reader-friendly publication.`;
-            if (cons > pros + 2)
-                return `${site.name} shows several structural weaknesses that impact reader trust and accessibility.`;
-            if (s.load_ms < 1500 && !s.paywall)
-                return `${site.name} is fast, open, and well-structured — a reliable news source by the numbers.`;
-            return `${site.name} is a mixed bag — strengths in some areas offset by notable gaps in others.`;
         }
     </script>
 </body>
